@@ -16,13 +16,18 @@ const getProducts = async (req: Request, res: Response, next: NextFunction) => {
 
         // Валидация пагинации для защиты от чрезмерно больших запросов
         const limitNum = Number(limit)
-        if (Number.isNaN(limitNum) || limitNum < 1 || limitNum > 10) {
-            return next(new BadRequestError('Лимит должен быть числом от 1 до 10'))
+        if (Number.isNaN(limitNum) || limitNum < 1 || limitNum > 50) {
+            return next(new BadRequestError('Лимит должен быть числом от 1 до 50'))
         }
         
         const pageNum = Number(page)
         if (Number.isNaN(pageNum) || pageNum < 1) {
             return next(new BadRequestError('Номер страницы должен быть положительным числом'))
+        }
+
+        // Дополнительная защита от чрезмерно больших значений
+        if (limitNum > 1000) {
+            return next(new BadRequestError('Лимит слишком большой'))
         }
 
         const options = {
