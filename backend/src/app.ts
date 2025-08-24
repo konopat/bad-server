@@ -8,13 +8,17 @@ import mongoose from 'mongoose'
 import path from 'path'
 import { DB_ADDRESS, ORIGIN_ALLOW } from './config'
 import errorHandler from './middlewares/error-handler'
+import { apiLimiter } from './middlewares/rate-limit'
 import { securityHeaders, sanitizeJsonResponse } from './middlewares/security'
 import { initCSRF, generateCSRFToken } from './middlewares/csrf'
-import serveStatic from './middlewares/serverStatic'
+
 import routes from './routes'
 
 const { PORT = 3000 } = process.env
 const app = express()
+
+// Настройка trust proxy для корректной работы rate limiting за nginx
+app.set('trust proxy', 1)
 
 // Настройка безопасности с helmet
 app.use(helmet({
@@ -35,6 +39,9 @@ app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" }, // Разрешаем cross-origin для изображений
 }))
 
+// Защита от DDoS атак - мягкий rate limiter для обычных запросов
+app.use(apiLimiter)
+
 // Добавляем дополнительные заголовки безопасности
 app.use(securityHeaders)
 app.use(sanitizeJsonResponse)
@@ -53,10 +60,15 @@ app.use('/images', (_, res, next) => {
 // Остальные статические файлы
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.use(serveStatic(path.join(__dirname, 'public')))
-
-app.use(urlencoded({ extended: true }))
-app.use(json())
+// Ограничения на размер request body для защиты от переполнения буфера
+app.use(urlencoded({ 
+    extended: true, 
+    limit: '1mb',  // Максимум 1MB для URL-encoded данных
+    parameterLimit: 20 // Максимум 20 параметров
+}))
+app.use(json({ 
+    limit: '1mb' // Максимум 1MB для JSON данных
+}))
 
 // Инициализация CSRF защиты только для GET запросов (генерация токенов)
 app.use((req, res, next) => {

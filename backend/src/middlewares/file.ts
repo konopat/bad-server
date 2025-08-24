@@ -1,6 +1,7 @@
 import { Request, Express } from 'express'
 import multer, { FileFilterCallback } from 'multer'
 import { join } from 'path'
+import { isSafeFileName, createSafeFileName } from '../utils/path-guard'
 
 type DestinationCallback = (error: Error | null, destination: string) => void
 type FileNameCallback = (error: Error | null, filename: string) => void
@@ -27,7 +28,9 @@ const storage = multer.diskStorage({
         file: Express.Multer.File,
         cb: FileNameCallback
     ) => {
-        cb(null, file.originalname)
+        // Создаем безопасное имя файла
+        const safeFileName = createSafeFileName(file.originalname, 'upload_')
+        cb(null, safeFileName)
     },
 })
 
@@ -44,11 +47,28 @@ const fileFilter = (
     file: Express.Multer.File,
     cb: FileFilterCallback
 ) => {
+    // Проверяем MIME-тип
     if (!types.includes(file.mimetype)) {
+        return cb(null, false)
+    }
+
+    // Проверяем безопасность имени файла
+    if (!isSafeFileName(file.originalname)) {
         return cb(null, false)
     }
 
     return cb(null, true)
 }
 
-export default multer({ storage, fileFilter })
+export default multer({ 
+    storage, 
+    fileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024, // 5MB максимальный размер файла
+        files: 1, // Максимум 1 файл за раз
+        fieldNameSize: 100, // Максимальная длина имени поля
+        fieldSize: 1024 * 1024, // 1MB максимальный размер поля
+        fields: 10, // Максимум 10 полей
+        parts: 20, // Максимум 20 частей
+    }
+})
