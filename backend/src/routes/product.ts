@@ -7,6 +7,7 @@ import {
 } from '../controllers/products'
 import auth, { roleGuardMiddleware } from '../middlewares/auth'
 import { validateCSRFToken } from '../middlewares/csrf'
+import { adminLimiter } from '../middlewares/rate-limit'
 import {
     validateObjId,
     validateProductBody,
@@ -19,6 +20,7 @@ const productRouter = Router()
 productRouter.get('/', getProducts)
 productRouter.post(
     '/',
+    adminLimiter,
     auth,
     roleGuardMiddleware(Role.Admin),
     validateCSRFToken,
@@ -27,6 +29,7 @@ productRouter.post(
 )
 productRouter.delete(
     '/:productId',
+    adminLimiter,
     auth,
     roleGuardMiddleware(Role.Admin),
     validateCSRFToken,
@@ -35,6 +38,7 @@ productRouter.delete(
 )
 productRouter.patch(
     '/:productId',
+    adminLimiter,
     auth,
     roleGuardMiddleware(Role.Admin),
     validateCSRFToken,
