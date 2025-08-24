@@ -3,6 +3,8 @@ import { FilterQuery } from 'mongoose'
 import NotFoundError from '../errors/not-found-error'
 import Order from '../models/order'
 import User, { IUser } from '../models/user'
+import escapeRegExp from '../utils/escapeRegExp'
+import { sanitizeStrict, sanitizeObject } from '../utils/sanitize'
 
 // TODO: Добавить guard admin
 // eslint-disable-next-line max-len
@@ -92,7 +94,10 @@ export const getCustomers = async (
         }
 
         if (search) {
-            const searchRegex = new RegExp(search as string, 'i')
+            // Санитизируем и экранируем поисковый запрос для безопасности
+            const sanitizedSearch = sanitizeStrict(search as string)
+            const escapedSearch = escapeRegExp(sanitizedSearch)
+            const searchRegex = new RegExp(escapedSearch, 'i')
             const orders = await Order.find(
                 {
                     $or: [{ deliveryAddress: searchRegex }],
@@ -179,11 +184,31 @@ export const updateCustomer = async (
     next: NextFunction
 ) => {
     try {
+        // Санитизируем данные пользователя перед обновлением
+        const sanitizedData = sanitizeObject(req.body, {
+            name: 'strict',
+            email: 'strict',
+            phone: 'strict',
+            // Пропускаем системные поля
+            password: 'skip',
+            tokens: 'skip',
+            roles: 'skip',
+            _id: 'skip',
+            createdAt: 'skip',
+            updatedAt: 'skip',
+            orders: 'skip',
+            lastOrder: 'skip',
+            totalAmount: 'skip',
+            orderCount: 'skip',
+            lastOrderDate: 'skip',
+        })
+
         const updatedUser = await User.findByIdAndUpdate(
             req.params.id,
-            req.body,
+            sanitizedData,
             {
                 new: true,
+                runValidators: true,
             }
         )
             .orFail(
