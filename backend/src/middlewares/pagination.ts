@@ -32,17 +32,35 @@ export function validatePagination(req: Request, _res: Response, next: NextFunct
  * Защищает от NoSQL инъекций через агрегацию
  */
 export function validateSearchParams(req: Request, _res: Response, next: NextFunction) {
-    const { search, sortField, sortOrder } = req.query
-    
-    // Проверяем, что search не содержит опасных символов
-    if (search && typeof search === 'string') {
-        const dangerousPatterns = /[<>:"|?*$]/
-        if (dangerousPatterns.test(search)) {
-            return next(new BadRequestError('Поисковый запрос содержит недопустимые символы'))
+    // Проверяем ВСЕ query параметры на NoSQL инъекции
+    Object.entries(req.query).forEach(([key, value]) => {
+        // Пропускаем стандартные параметры пагинации
+        if (['page', 'limit'].includes(key)) {
+            return
         }
-    }
+        
+        // Проверяем, что значение не является объектом (может содержать MongoDB операторы)
+        if (value && typeof value === 'object') {
+            return next(new BadRequestError(`Параметр ${key} содержит недопустимое значение`))
+        }
+        
+        // Проверяем строковые значения на опасные символы
+        if (value && typeof value === 'string') {
+            const dangerousPatterns = /[<>:"|?*$]/
+            if (dangerousPatterns.test(value)) {
+                return next(new BadRequestError(`Параметр ${key} содержит недопустимые символы`))
+            }
+        }
+        
+        // Проверяем, что ключ не начинается с $ (MongoDB операторы)
+        if (key.startsWith('$')) {
+            return next(new BadRequestError(`Параметр ${key} недопустим`))
+        }
+    })
     
-    // Валидируем поле сортировки
+    // Специальная валидация для sortField и sortOrder
+    const { sortField, sortOrder } = req.query
+    
     if (sortField && typeof sortField === 'string') {
         const allowedFields = ['createdAt', 'totalAmount', 'orderNumber', 'status', 'title', 'category']
         if (!allowedFields.includes(sortField)) {
@@ -50,7 +68,6 @@ export function validateSearchParams(req: Request, _res: Response, next: NextFun
         }
     }
     
-    // Валидируем порядок сортировки
     if (sortOrder && typeof sortOrder === 'string') {
         if (!['asc', 'desc'].includes(sortOrder.toLowerCase())) {
             return next(new BadRequestError('Порядок сортировки должен быть "asc" или "desc"'))
