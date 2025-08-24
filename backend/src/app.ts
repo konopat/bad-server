@@ -6,6 +6,7 @@ import express, { json, urlencoded } from 'express'
 import helmet from 'helmet'
 import mongoose from 'mongoose'
 import path from 'path'
+import fs from 'fs'
 import { DB_ADDRESS, ORIGIN_ALLOW } from './config'
 import errorHandler from './middlewares/error-handler'
 import { apiLimiter } from './middlewares/rate-limit'
@@ -94,6 +95,17 @@ app.use(errorHandler)
 
 const bootstrap = async () => {
     try {
+        // Создаем необходимые директории
+        const tempDir = path.join(__dirname, 'public', process.env.UPLOAD_PATH_TEMP || 'temp')
+        const uploadDir = path.join(__dirname, 'public', process.env.UPLOAD_PATH || 'images')
+        
+        if (!fs.existsSync(tempDir)) {
+            fs.mkdirSync(tempDir, { recursive: true })
+        }
+        if (!fs.existsSync(uploadDir)) {
+            fs.mkdirSync(uploadDir, { recursive: true })
+        }
+        
         await mongoose.connect(DB_ADDRESS)
         await app.listen(PORT, () => console.log('ok'))
     } catch (error) {
