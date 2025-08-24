@@ -45,7 +45,8 @@ export function validateSearchParams(req: Request, _res: Response, next: NextFun
         }
         
         // Проверяем строковые значения на опасные символы
-        if (value && typeof value === 'string') {
+        // НО разрешаем search параметр - он будет экранирован в контроллере
+        if (value && typeof value === 'string' && key !== 'search') {
             const dangerousPatterns = /[<>:"|?*$]/
             if (dangerousPatterns.test(value)) {
                 return next(new BadRequestError(`Параметр ${key} содержит недопустимые символы`))
