@@ -11,14 +11,15 @@ import {
 import auth, { roleGuardMiddleware } from '../middlewares/auth'
 import { validateCSRFToken } from '../middlewares/csrf'
 import { validateOrderBody } from '../middlewares/validations'
+import { validatePagination, validateSearchParams } from '../middlewares/pagination'
 import { Role } from '../models/user'
 
 const orderRouter = Router()
 
 // Временно отключаем CSRF для создания заказов пока фронтенд не обновлен
 orderRouter.post('/', auth, validateOrderBody, createOrder)
-orderRouter.get('/all', auth, getOrders)
-orderRouter.get('/all/me', auth, getOrdersCurrentUser)
+orderRouter.get('/all', auth, roleGuardMiddleware(Role.Admin), validatePagination, validateSearchParams, getOrders)
+orderRouter.get('/all/me', auth, validatePagination, validateSearchParams, getOrdersCurrentUser)
 orderRouter.get(
     '/:orderNumber',
     auth,
