@@ -131,16 +131,11 @@ export function isSafeFileName(fileName: string): boolean {
 
 /**
  * Создает безопасное имя файла
+ * Всегда генерирует новое имя для безопасности
  */
-export function createSafeFileName(originalName: string, prefix: string = ''): string {
-    if (!isSafeFileName(originalName)) {
-        // Если имя небезопасно, генерируем новое
-        const ext = path.extname(originalName).toLowerCase()
-        const timestamp = Date.now()
-        const random = Math.random().toString(36).substring(2, 8)
-        return `${prefix}${timestamp}_${random}${ext}`
-    }
-
-    // Если имя безопасно, используем его с возможным префиксом
-    return prefix + originalName
+export function createSafeFileName(originalName: string, prefix: string = 'file_'): string {
+    const ext = path.extname(originalName).toLowerCase()
+    const timestamp = Date.now()
+    const random = Math.random().toString(36).substring(2, 8)
+    return `${prefix}${timestamp}_${random}${ext}`
 }

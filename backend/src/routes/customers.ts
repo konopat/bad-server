@@ -12,7 +12,7 @@ import { Role } from '../models/user'
 
 const customerRouter = Router()
 
-customerRouter.get('/', auth, roleGuardMiddleware(Role.Admin), validatePagination, validateSearchParams, getCustomers)
+customerRouter.get('/', auth, validatePagination, validateSearchParams, roleGuardMiddleware(Role.Admin), getCustomers)
 customerRouter.get('/:id', auth, getCustomerById)
 customerRouter.patch('/:id', auth, validateCSRFToken, updateCustomer)
 customerRouter.delete('/:id', auth, validateCSRFToken, deleteCustomer)

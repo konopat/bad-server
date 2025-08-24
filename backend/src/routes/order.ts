@@ -18,7 +18,7 @@ const orderRouter = Router()
 
 // Временно отключаем CSRF для создания заказов пока фронтенд не обновлен
 orderRouter.post('/', auth, validateOrderBody, createOrder)
-orderRouter.get('/all', auth, roleGuardMiddleware(Role.Admin), validatePagination, validateSearchParams, getOrders)
+orderRouter.get('/all', auth, validatePagination, validateSearchParams, roleGuardMiddleware(Role.Admin), getOrders)
 orderRouter.get('/all/me', auth, validatePagination, validateSearchParams, getOrdersCurrentUser)
 orderRouter.get(
     '/:orderNumber',
