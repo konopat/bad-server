@@ -6,6 +6,7 @@ import {
     updateProduct,
 } from '../controllers/products'
 import auth, { roleGuardMiddleware } from '../middlewares/auth'
+import { validateCSRFToken } from '../middlewares/csrf'
 import {
     validateObjId,
     validateProductBody,
@@ -20,6 +21,7 @@ productRouter.post(
     '/',
     auth,
     roleGuardMiddleware(Role.Admin),
+    validateCSRFToken,
     validateProductBody,
     createProduct
 )
@@ -27,6 +29,7 @@ productRouter.delete(
     '/:productId',
     auth,
     roleGuardMiddleware(Role.Admin),
+    validateCSRFToken,
     validateObjId,
     deleteProduct
 )
@@ -34,6 +37,7 @@ productRouter.patch(
     '/:productId',
     auth,
     roleGuardMiddleware(Role.Admin),
+    validateCSRFToken,
     validateObjId,
     validateProductUpdateBody,
     updateProduct

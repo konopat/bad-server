@@ -9,6 +9,7 @@ import path from 'path'
 import { DB_ADDRESS, ORIGIN_ALLOW } from './config'
 import errorHandler from './middlewares/error-handler'
 import { securityHeaders, sanitizeJsonResponse } from './middlewares/security'
+import { initCSRF, generateCSRFToken } from './middlewares/csrf'
 import serveStatic from './middlewares/serverStatic'
 import routes from './routes'
 
@@ -46,6 +47,18 @@ app.use(serveStatic(path.join(__dirname, 'public')))
 
 app.use(urlencoded({ extended: true }))
 app.use(json())
+
+// Инициализация CSRF защиты
+app.use(initCSRF)
+
+// Добавление CSRF токена к GET запросам для получения токена на фронтенде
+app.use((req, res, next) => {
+    if (req.method === 'GET') {
+        generateCSRFToken(req, res, next)
+    } else {
+        next()
+    }
+})
 
 app.options('*', cors())
 app.use(routes)
