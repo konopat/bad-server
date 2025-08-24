@@ -34,6 +34,17 @@ export const getOrders = async (
             search,
         } = sanitizedQuery
 
+        // Валидация пагинации для защиты от чрезмерно больших запросов
+        const limitNum = Number(limit)
+        if (Number.isNaN(limitNum) || limitNum < 1 || limitNum > 10) {
+            return next(new BadRequestError('Лимит должен быть числом от 1 до 10'))
+        }
+        
+        const pageNum = Number(page)
+        if (Number.isNaN(pageNum) || pageNum < 1) {
+            return next(new BadRequestError('Номер страницы должен быть положительным числом'))
+        }
+
         const filters: FilterQuery<Partial<IOrder>> = {}
 
         // Безопасная обработка статуса (предотвращаем передачу объектов)
