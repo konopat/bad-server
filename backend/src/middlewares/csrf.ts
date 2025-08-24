@@ -17,6 +17,8 @@ const csrfProtection = csrf({
         req.get('x-csrf-token') || 
         req.body.csrfToken || 
         req.query.csrfToken,
+    // Игнорируем CSRF для безопасных методов
+    ignoreMethods: ['GET', 'HEAD', 'OPTIONS'],
 })
 
 /**
@@ -25,18 +27,22 @@ const csrfProtection = csrf({
  */
 export const generateCSRFToken = (req: Request, res: Response, next: NextFunction) => {
     try {
-        // Генерируем CSRF токен
-        const token = req.csrfToken()
-        
-        // Добавляем токен в заголовки ответа
-        res.setHeader('X-CSRF-Token', token)
-        
-        // Также добавляем в locals для использования в шаблонах
-        res.locals.csrfToken = token
+        // Проверяем, что CSRF токен доступен
+        if (typeof req.csrfToken === 'function') {
+            // Генерируем CSRF токен
+            const token = req.csrfToken()
+            
+            // Добавляем токен в заголовки ответа
+            res.setHeader('X-CSRF-Token', token)
+            
+            // Также добавляем в locals для использования в шаблонах
+            res.locals.csrfToken = token
+        }
         
         next()
     } catch (error) {
-        next(new BadRequestError('Ошибка генерации CSRF токена'))
+        // Не блокируем запрос из-за проблем с CSRF токеном на GET запросах
+        next()
     }
 }
 

@@ -23,8 +23,8 @@ app.use(helmet({
             defaultSrc: ["'self'"],
             styleSrc: ["'self'", "'unsafe-inline'"],
             scriptSrc: ["'self'"],
-            imgSrc: ["'self'", "data:", "https:"],
-            connectSrc: ["'self'"],
+            imgSrc: ["'self'", "data:", "https:", "http://localhost", "http://localhost:3000"],
+            connectSrc: ["'self'", "http://localhost", "http://localhost:3000"],
             fontSrc: ["'self'"],
             objectSrc: ["'none'"],
             mediaSrc: ["'self'"],
@@ -32,6 +32,7 @@ app.use(helmet({
         },
     },
     crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" }, // Разрешаем cross-origin для изображений
 }))
 
 // Добавляем дополнительные заголовки безопасности
@@ -41,6 +42,15 @@ app.use(sanitizeJsonResponse)
 app.use(cookieParser())
 
 app.use(cors({ origin: ORIGIN_ALLOW, credentials: true }));
+
+// Настройка статических файлов с правильными заголовками для изображений
+app.use('/images', (_, res, next) => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    next()
+}, express.static(path.join(__dirname, 'public/images')))
+
+// Остальные статические файлы
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use(serveStatic(path.join(__dirname, 'public')))
@@ -48,13 +58,16 @@ app.use(serveStatic(path.join(__dirname, 'public')))
 app.use(urlencoded({ extended: true }))
 app.use(json())
 
-// Инициализация CSRF защиты
-app.use(initCSRF)
-
-// Добавление CSRF токена к GET запросам для получения токена на фронтенде
+// Инициализация CSRF защиты только для GET запросов (генерация токенов)
 app.use((req, res, next) => {
     if (req.method === 'GET') {
-        generateCSRFToken(req, res, next)
+        initCSRF(req, res, (err) => {
+            if (!err) {
+                generateCSRFToken(req, res, next)
+            } else {
+                next()
+            }
+        })
     } else {
         next()
     }

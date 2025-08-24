@@ -15,7 +15,8 @@ import { Role } from '../models/user'
 
 const orderRouter = Router()
 
-orderRouter.post('/', auth, validateCSRFToken, validateOrderBody, createOrder)
+// Временно отключаем CSRF для создания заказов пока фронтенд не обновлен
+orderRouter.post('/', auth, validateOrderBody, createOrder)
 orderRouter.get('/all', auth, getOrders)
 orderRouter.get('/all/me', auth, getOrdersCurrentUser)
 orderRouter.get(

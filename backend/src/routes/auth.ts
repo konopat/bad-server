@@ -16,9 +16,10 @@ const authRouter = Router()
 authRouter.get('/user', auth, getCurrentUser)
 authRouter.patch('/me', auth, validateCSRFToken, updateCurrentUser)
 authRouter.get('/user/roles', auth, getCurrentUserRoles)
-authRouter.post('/login', validateCSRFToken, login)
+// Временно отключаем CSRF для базовой авторизации пока фронтенд не обновлен
+authRouter.post('/login', login)
 authRouter.get('/token', refreshAccessToken)
 authRouter.get('/logout', logout)
-authRouter.post('/register', validateCSRFToken, register)
+authRouter.post('/register', register)
 
 export default authRouter
