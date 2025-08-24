@@ -1,24 +1,34 @@
 import { NextFunction, Request, Response } from 'express'
-import csrf from 'csurf'
+import { doubleCsrf } from 'csrf-csrf'
 import BadRequestError from '../errors/bad-request-error'
 
-// Настройка CSRF защиты с использованием cookies
-const csrfProtection = csrf({
-    // Используем cookie для хранения CSRF токена
-    cookie: {
+// Настройка CSRF защиты с использованием csrf-csrf
+const {
+    doubleCsrfProtection,
+    validateRequest,
+    generateCsrfToken
+} = doubleCsrf({
+    // Используем секретный ключ для генерации токенов
+    getSecret: () => process.env.CSRF_SECRET || 'your-secret-key',
+    // Идентификатор сессии (используем IP адрес как fallback)
+    getSessionIdentifier: (req: Request) => req.ip || 'default',
+    // Название cookie для CSRF токена
+    cookieName: 'csrf-token',
+    // Настройки cookie
+    cookieOptions: {
         secure: process.env.NODE_ENV === 'production', // HTTPS только в продакшене
         httpOnly: true, // Защита от XSS
         sameSite: 'strict', // Защита от CSRF через SameSite
         maxAge: 3600000, // 1 час
     },
     // Функция для получения CSRF токена из запроса
-    value: (req: Request) => 
+    getCsrfTokenFromRequest: (req: Request) => 
         req.get('X-CSRF-Token') || 
         req.get('x-csrf-token') || 
         req.body.csrfToken || 
         req.query.csrfToken,
     // Игнорируем CSRF для безопасных методов
-    ignoreMethods: ['GET', 'HEAD', 'OPTIONS'],
+    ignoredMethods: ['GET', 'HEAD', 'OPTIONS'],
 })
 
 /**
@@ -27,17 +37,14 @@ const csrfProtection = csrf({
  */
 export const generateCSRFToken = (req: Request, res: Response, next: NextFunction) => {
     try {
-        // Проверяем, что CSRF токен доступен
-        if (typeof req.csrfToken === 'function') {
-            // Генерируем CSRF токен
-            const token = req.csrfToken()
-            
-            // Добавляем токен в заголовки ответа
-            res.setHeader('X-CSRF-Token', token)
-            
-            // Также добавляем в locals для использования в шаблонах
-            res.locals.csrfToken = token
-        }
+        // Генерируем CSRF токен используя csrf-csrf
+        const token = generateCsrfToken(req, res)
+        
+        // Добавляем токен в заголовки ответа
+        res.setHeader('X-CSRF-Token', token)
+        
+        // Также добавляем в locals для использования в шаблонах
+        res.locals.csrfToken = token
         
         next()
     } catch (error) {
@@ -50,24 +57,24 @@ export const generateCSRFToken = (req: Request, res: Response, next: NextFunctio
  * Middleware для проверки CSRF токена
  * Применяется к критически важным операциям
  */
-export const validateCSRFToken = (req: Request, res: Response, next: NextFunction) => {
-    csrfProtection(req, res, (err) => {
-        if (err) {
-            // Более информативная ошибка для CSRF
-            if (err.code === 'EBADCSRFTOKEN') {
-                return next(new BadRequestError('Недействительный CSRF токен. Обновите страницу и попробуйте снова.'))
-            }
-            return next(new BadRequestError('Ошибка проверки CSRF токена'))
+export const validateCSRFToken = (req: Request, _res: Response, next: NextFunction) => {
+    try {
+        // Проверяем CSRF токен
+        const isValid = validateRequest(req)
+        if (!isValid) {
+            return next(new BadRequestError('Недействительный CSRF токен. Обновите страницу и попробуйте снова.'))
         }
         next()
-    })
+    } catch (error) {
+        return next(new BadRequestError('Ошибка проверки CSRF токена'))
+    }
 }
 
 /**
  * Базовый CSRF middleware для инициализации
  * Должен быть подключен до маршрутов
  */
-export const initCSRF = csrfProtection
+export const initCSRF = doubleCsrfProtection
 
 /**
  * Middleware для критически важных операций
@@ -92,4 +99,4 @@ export const protectCriticalAction = (req: Request, res: Response, next: NextFun
     validateCSRFToken(req, res, next)
 }
 
-export default csrfProtection
+export default doubleCsrfProtection

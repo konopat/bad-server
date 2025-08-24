@@ -37,7 +37,7 @@ export const authLimiter = rateLimit({
  */
 export const apiLimiter = rateLimit({
     windowMs: 1 * 60 * 1000, // 1 минута
-    max: 50, // максимум 50 запросов за минуту (уменьшено для тестирования)
+    max: 100, // максимум 100 запросов за минуту
     message: {
         error: 'Слишком много API запросов, попробуйте позже',
         retryAfter: '1 минута'

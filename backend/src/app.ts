@@ -70,16 +70,16 @@ app.use(json({
     limit: '1mb' // Максимум 1MB для JSON данных
 }))
 
-// Инициализация CSRF защиты только для GET запросов (генерация токенов)
+// Инициализация CSRF защиты только для определенных маршрутов
 app.use((req, res, next) => {
-    if (req.method === 'GET') {
-        initCSRF(req, res, (err) => {
-            if (!err) {
-                generateCSRFToken(req, res, next)
-            } else {
-                next()
-            }
-        })
+    // Применяем CSRF только к маршрутам, которые в этом нуждаются
+    if (req.method === 'GET' && req.path === '/csrf-token') {
+        try {
+            initCSRF(req, res, next)
+            generateCSRFToken(req, res, next)
+        } catch (error) {
+            next()
+        }
     } else {
         next()
     }
