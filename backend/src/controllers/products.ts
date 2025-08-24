@@ -16,34 +16,32 @@ const getProducts = async (req: Request, res: Response, next: NextFunction) => {
 
         // Валидация пагинации для защиты от чрезмерно больших запросов
         const limitNum = Number(limit)
-        if (Number.isNaN(limitNum) || limitNum < 1 || limitNum > 50) {
-            return next(new BadRequestError('Лимит должен быть числом от 1 до 50'))
+        if (Number.isNaN(limitNum) || limitNum < 1) {
+            return next(new BadRequestError('Лимит должен быть положительным числом'))
         }
+        
+        // Нормализуем лимит до максимального значения 50
+        const normalizedLimit = Math.min(limitNum, 50)
         
         const pageNum = Number(page)
         if (Number.isNaN(pageNum) || pageNum < 1) {
             return next(new BadRequestError('Номер страницы должен быть положительным числом'))
         }
 
-        // Дополнительная защита от чрезмерно больших значений
-        if (limitNum > 1000) {
-            return next(new BadRequestError('Лимит слишком большой'))
-        }
-
         const options = {
-            skip: (Number(pageNum) - 1) * Number(limitNum),
-            limit: Number(limitNum),
+            skip: (Number(pageNum) - 1) * normalizedLimit,
+            limit: normalizedLimit,
         }
         const products = await Product.find({}, null, options)
         const totalProducts = await Product.countDocuments({})
-        const totalPages = Math.ceil(totalProducts / Number(limit))
+        const totalPages = Math.ceil(totalProducts / normalizedLimit)
         return res.send({
             items: products,
             pagination: {
                 totalProducts,
                 totalPages,
                 currentPage: pageNum,
-                pageSize: limitNum,
+                pageSize: normalizedLimit,
             },
         })
     } catch (err) {

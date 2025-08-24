@@ -36,9 +36,12 @@ export const getOrders = async (
 
         // Валидация пагинации для защиты от чрезмерно больших запросов
         const limitNum = Number(limit)
-        if (Number.isNaN(limitNum) || limitNum < 1 || limitNum > 10) {
-            return next(new BadRequestError('Лимит должен быть числом от 1 до 10'))
+        if (Number.isNaN(limitNum) || limitNum < 1) {
+            return next(new BadRequestError('Лимит должен быть положительным числом'))
         }
+        
+        // Нормализуем лимит до максимального значения 10
+        const normalizedLimit = Math.min(limitNum, 10)
         
         const pageNum = Number(page)
         if (Number.isNaN(pageNum) || pageNum < 1) {
@@ -117,8 +120,8 @@ export const getOrders = async (
 
         aggregatePipeline.push(
             { $sort: sort },
-            { $skip: (Number(page) - 1) * Number(limit) },
-            { $limit: Number(limit) },
+            { $skip: (Number(pageNum) - 1) * normalizedLimit },
+            { $limit: normalizedLimit },
             {
                 $group: {
                     _id: '$_id',
@@ -134,15 +137,15 @@ export const getOrders = async (
 
         const orders = await Order.aggregate(aggregatePipeline)
         const totalOrders = await Order.countDocuments(filters)
-        const totalPages = Math.ceil(totalOrders / Number(limit))
+        const totalPages = Math.ceil(totalOrders / normalizedLimit)
 
         res.status(200).json({
             orders,
             pagination: {
                 totalOrders,
                 totalPages,
-                currentPage: Number(page),
-                pageSize: Number(limit),
+                currentPage: Number(pageNum),
+                pageSize: normalizedLimit,
             },
         })
     } catch (error) {

@@ -38,9 +38,12 @@ export const getCustomers = async (
 
         // Валидация пагинации для защиты от чрезмерно больших запросов
         const limitNum = Number(limit)
-        if (Number.isNaN(limitNum) || limitNum < 1 || limitNum > 10) {
-            return next(new BadRequestError('Лимит должен быть числом от 1 до 10'))
+        if (Number.isNaN(limitNum) || limitNum < 1) {
+            return next(new BadRequestError('Лимит должен быть положительным числом'))
         }
+        
+        // Нормализуем лимит до максимального значения 10
+        const normalizedLimit = Math.min(limitNum, 10)
         
         const pageNum = Number(page)
         if (Number.isNaN(pageNum) || pageNum < 1) {
@@ -101,8 +104,8 @@ export const getCustomers = async (
 
         const options = {
             sort,
-            skip: (Number(page) - 1) * Number(limit),
-            limit: Number(limit),
+            skip: (Number(pageNum) - 1) * normalizedLimit,
+            limit: normalizedLimit,
         }
 
         const users = await User.find(filters, null, options).populate([
@@ -122,15 +125,15 @@ export const getCustomers = async (
         ])
 
         const totalUsers = await User.countDocuments(filters)
-        const totalPages = Math.ceil(totalUsers / Number(limit))
+        const totalPages = Math.ceil(totalUsers / normalizedLimit)
 
         res.status(200).json({
             customers: users,
             pagination: {
                 totalUsers,
                 totalPages,
-                currentPage: Number(page),
-                pageSize: Number(limit),
+                currentPage: Number(pageNum),
+                pageSize: normalizedLimit,
             },
         })
     } catch (error) {
