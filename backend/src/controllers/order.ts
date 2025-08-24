@@ -7,6 +7,7 @@ import Product, { IProduct } from '../models/product'
 import User from '../models/user'
 import escapeRegExp from '../utils/escapeRegExp'
 import { sanitizeStrict } from '../utils/sanitize'
+import { createNumberRangeFilter, createDateRangeFilter, sanitizeQuery, sanitizeValue } from '../utils/nosql-guard'
 
 // eslint-disable-next-line max-len
 // GET /orders?page=2&limit=5&sort=totalAmount&order=desc&orderDateFrom=2024-07-01&orderDateTo=2024-08-01&status=delivering&totalAmountFrom=100&totalAmountTo=1000&search=%2B1
@@ -17,6 +18,9 @@ export const getOrders = async (
     next: NextFunction
 ) => {
     try {
+        // Санитизируем query параметры для защиты от NoSQL инъекций
+        const sanitizedQuery = sanitizeQuery(req.query)
+        
         const {
             page = 1,
             limit = 10,
@@ -28,45 +32,26 @@ export const getOrders = async (
             orderDateFrom,
             orderDateTo,
             search,
-        } = req.query
+        } = sanitizedQuery
 
         const filters: FilterQuery<Partial<IOrder>> = {}
 
-        if (status) {
-            if (typeof status === 'object') {
-                Object.assign(filters, status)
-            }
-            if (typeof status === 'string') {
-                filters.status = status
-            }
+        // Безопасная обработка статуса (предотвращаем передачу объектов)
+        const safeStatus = sanitizeValue(status)
+        if (safeStatus && typeof safeStatus === 'string') {
+            filters.status = safeStatus
         }
 
-        if (totalAmountFrom) {
-            filters.totalAmount = {
-                ...filters.totalAmount,
-                $gte: Number(totalAmountFrom),
-            }
+        // Безопасная обработка диапазона суммы заказа
+        const totalAmountFilter = createNumberRangeFilter(totalAmountFrom, totalAmountTo)
+        if (totalAmountFilter) {
+            filters.totalAmount = totalAmountFilter
         }
 
-        if (totalAmountTo) {
-            filters.totalAmount = {
-                ...filters.totalAmount,
-                $lte: Number(totalAmountTo),
-            }
-        }
-
-        if (orderDateFrom) {
-            filters.createdAt = {
-                ...filters.createdAt,
-                $gte: new Date(orderDateFrom as string),
-            }
-        }
-
-        if (orderDateTo) {
-            filters.createdAt = {
-                ...filters.createdAt,
-                $lte: new Date(orderDateTo as string),
-            }
+        // Безопасная обработка диапазона дат заказа
+        const orderDateFilter = createDateRangeFilter(orderDateFrom, orderDateTo)
+        if (orderDateFilter) {
+            filters.createdAt = orderDateFilter
         }
 
         const aggregatePipeline: any[] = [
@@ -199,9 +184,9 @@ export const getOrdersCurrentUser = async (
 
             orders = orders.filter((order) => {
                 // eslint-disable-next-line max-len
-                const matchesProductTitle = order.products.some((product) =>
-                    productIds.some((id) => id.equals(product._id))
-                )
+                            const matchesProductTitle = order.products.some((product) =>
+                productIds.some((id: any) => id.equals(product._id))
+            )
                 // eslint-disable-next-line max-len
                 const matchesOrderNumber =
                     !Number.isNaN(searchNumber) &&
@@ -308,7 +293,7 @@ export const createOrder = async (
         const sanitizedComment = sanitizeStrict(comment || '')
 
         items.forEach((id: Types.ObjectId) => {
-            const product = products.find((p) => p._id.equals(id))
+            const product = products.find((p: any) => p._id.equals(id))
             if (!product) {
                 throw new BadRequestError(`Товар с id ${id} не найден`)
             }

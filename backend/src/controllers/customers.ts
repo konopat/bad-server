@@ -5,6 +5,7 @@ import Order from '../models/order'
 import User, { IUser } from '../models/user'
 import escapeRegExp from '../utils/escapeRegExp'
 import { sanitizeStrict, sanitizeObject } from '../utils/sanitize'
+import { createNumberRangeFilter, createDateRangeFilter, sanitizeQuery } from '../utils/nosql-guard'
 
 // TODO: Добавить guard admin
 // eslint-disable-next-line max-len
@@ -15,6 +16,9 @@ export const getCustomers = async (
     next: NextFunction
 ) => {
     try {
+        // Санитизируем query параметры для защиты от NoSQL инъекций
+        const sanitizedQuery = sanitizeQuery(req.query)
+        
         const {
             page = 1,
             limit = 10,
@@ -29,68 +33,32 @@ export const getCustomers = async (
             orderCountFrom,
             orderCountTo,
             search,
-        } = req.query
+        } = sanitizedQuery
 
         const filters: FilterQuery<Partial<IUser>> = {}
 
-        if (registrationDateFrom) {
-            filters.createdAt = {
-                ...filters.createdAt,
-                $gte: new Date(registrationDateFrom as string),
-            }
+        // Безопасная обработка диапазонов дат регистрации
+        const registrationDateFilter = createDateRangeFilter(registrationDateFrom, registrationDateTo)
+        if (registrationDateFilter) {
+            filters.createdAt = registrationDateFilter
         }
 
-        if (registrationDateTo) {
-            const endOfDay = new Date(registrationDateTo as string)
-            endOfDay.setHours(23, 59, 59, 999)
-            filters.createdAt = {
-                ...filters.createdAt,
-                $lte: endOfDay,
-            }
+        // Безопасная обработка диапазонов дат последнего заказа
+        const lastOrderDateFilter = createDateRangeFilter(lastOrderDateFrom, lastOrderDateTo)
+        if (lastOrderDateFilter) {
+            filters.lastOrderDate = lastOrderDateFilter
         }
 
-        if (lastOrderDateFrom) {
-            filters.lastOrderDate = {
-                ...filters.lastOrderDate,
-                $gte: new Date(lastOrderDateFrom as string),
-            }
+        // Безопасная обработка диапазона общей суммы
+        const totalAmountFilter = createNumberRangeFilter(totalAmountFrom, totalAmountTo)
+        if (totalAmountFilter) {
+            filters.totalAmount = totalAmountFilter
         }
 
-        if (lastOrderDateTo) {
-            const endOfDay = new Date(lastOrderDateTo as string)
-            endOfDay.setHours(23, 59, 59, 999)
-            filters.lastOrderDate = {
-                ...filters.lastOrderDate,
-                $lte: endOfDay,
-            }
-        }
-
-        if (totalAmountFrom) {
-            filters.totalAmount = {
-                ...filters.totalAmount,
-                $gte: Number(totalAmountFrom),
-            }
-        }
-
-        if (totalAmountTo) {
-            filters.totalAmount = {
-                ...filters.totalAmount,
-                $lte: Number(totalAmountTo),
-            }
-        }
-
-        if (orderCountFrom) {
-            filters.orderCount = {
-                ...filters.orderCount,
-                $gte: Number(orderCountFrom),
-            }
-        }
-
-        if (orderCountTo) {
-            filters.orderCount = {
-                ...filters.orderCount,
-                $lte: Number(orderCountTo),
-            }
+        // Безопасная обработка диапазона количества заказов
+        const orderCountFilter = createNumberRangeFilter(orderCountFrom, orderCountTo)
+        if (orderCountFilter) {
+            filters.orderCount = orderCountFilter
         }
 
         if (search) {
