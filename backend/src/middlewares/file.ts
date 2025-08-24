@@ -1,4 +1,4 @@
-import { Request, Express } from 'express'
+import { Request, Response, NextFunction, Express } from 'express'
 import multer, { FileFilterCallback } from 'multer'
 import { join } from 'path'
 import { isSafeFileName, createSafeFileName } from '../utils/path-guard'
@@ -60,7 +60,7 @@ const fileFilter = (
     return cb(null, true)
 }
 
-export default multer({ 
+const multerMiddleware = multer({ 
     storage, 
     fileFilter,
     limits: {
@@ -72,3 +72,21 @@ export default multer({
         parts: 20, // Максимум 20 частей
     }
 })
+
+// Middleware для проверки минимального размера файла
+export const validateFileSize = (req: Request, res: Response, next: NextFunction) => {
+    if (!req.file) {
+        return next()
+    }
+    
+    const minSize = 2 * 1024 // 2KB минимальный размер
+    if (req.file.size < minSize) {
+        return res.status(400).json({
+            message: 'Файл слишком маленький. Минимальный размер: 2KB'
+        })
+    }
+    
+    next()
+}
+
+export default multerMiddleware
