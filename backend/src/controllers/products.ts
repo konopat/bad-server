@@ -13,9 +13,21 @@ import { sanitizeStrict, sanitizeBasic } from '../utils/sanitize'
 const getProducts = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const { page = 1, limit = 5 } = req.query
+
+        // Валидация пагинации для защиты от чрезмерно больших запросов
+        const limitNum = Number(limit)
+        if (Number.isNaN(limitNum) || limitNum < 1 || limitNum > 10) {
+            return next(new BadRequestError('Лимит должен быть числом от 1 до 10'))
+        }
+        
+        const pageNum = Number(page)
+        if (Number.isNaN(pageNum) || pageNum < 1) {
+            return next(new BadRequestError('Номер страницы должен быть положительным числом'))
+        }
+
         const options = {
-            skip: (Number(page) - 1) * Number(limit),
-            limit: Number(limit),
+            skip: (Number(pageNum) - 1) * Number(limitNum),
+            limit: Number(limitNum),
         }
         const products = await Product.find({}, null, options)
         const totalProducts = await Product.countDocuments({})
@@ -25,8 +37,8 @@ const getProducts = async (req: Request, res: Response, next: NextFunction) => {
             pagination: {
                 totalProducts,
                 totalPages,
-                currentPage: Number(page),
-                pageSize: Number(limit),
+                currentPage: pageNum,
+                pageSize: limitNum,
             },
         })
     } catch (err) {
