@@ -9,12 +9,16 @@ import ConflictError from '../errors/conflict-error'
 import NotFoundError from '../errors/not-found-error'
 import UnauthorizedError from '../errors/unauthorized-error'
 import User from '../models/user'
+import { sanitizeStrict, sanitizeObject } from '../utils/sanitize'
 
 // POST /auth/login
 const login = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const { email, password } = req.body
-        const user = await User.findUserByCredentials(email, password)
+        // Санитизируем входные данные
+        const sanitizedEmail = sanitizeStrict(email)
+        const sanitizedPassword = sanitizeStrict(password)
+        const user = await User.findUserByCredentials(sanitizedEmail, sanitizedPassword)
         const accessToken = user.generateAccessToken()
         const refreshToken = await user.generateRefreshToken()
         res.cookie(
@@ -36,7 +40,15 @@ const login = async (req: Request, res: Response, next: NextFunction) => {
 const register = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const { email, password, name } = req.body
-        const newUser = new User({ email, password, name })
+        // Санитизируем входные данные
+        const sanitizedEmail = sanitizeStrict(email)
+        const sanitizedPassword = sanitizeStrict(password)
+        const sanitizedName = sanitizeStrict(name)
+        const newUser = new User({ 
+            email: sanitizedEmail, 
+            password: sanitizedPassword, 
+            name: sanitizedName 
+        })
         await newUser.save()
         const accessToken = newUser.generateAccessToken()
         const refreshToken = await newUser.generateRefreshToken()
@@ -192,8 +204,28 @@ const updateCurrentUser = async (
 ) => {
     const userId = res.locals.user._id
     try {
-        const updatedUser = await User.findByIdAndUpdate(userId, req.body, {
+        // Санитизируем данные пользователя перед обновлением
+        const sanitizedData = sanitizeObject(req.body, {
+            name: 'strict',
+            email: 'strict',
+            phone: 'strict',
+            // Пропускаем критические поля для безопасности
+            password: 'skip',
+            tokens: 'skip',
+            roles: 'skip',
+            _id: 'skip',
+            createdAt: 'skip',
+            updatedAt: 'skip',
+            orders: 'skip',
+            lastOrder: 'skip',
+            totalAmount: 'skip',
+            orderCount: 'skip',
+            lastOrderDate: 'skip',
+        })
+
+        const updatedUser = await User.findByIdAndUpdate(userId, sanitizedData, {
             new: true,
+            runValidators: true,
         }).orFail(
             () =>
                 new NotFoundError(

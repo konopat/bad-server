@@ -2,6 +2,7 @@ import { NextFunction, Request, Response, Router } from 'express'
 import NotFoundError from '../errors/not-found-error'
 
 import auth from '../middlewares/auth'
+import { getCSRFToken } from '../controllers/csrf'
 import authRouter from './auth'
 import customerRouter from './customers'
 import orderRouter from './order'
@@ -9,6 +10,9 @@ import productRouter from './product'
 import uploadRouter from './upload'
 
 const router = Router()
+
+// Публичный endpoint для получения CSRF токена
+router.get('/csrf-token', getCSRFToken)
 
 router.use('/auth', authRouter)
 router.use('/product', productRouter)

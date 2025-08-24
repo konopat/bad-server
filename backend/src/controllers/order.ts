@@ -5,6 +5,9 @@ import NotFoundError from '../errors/not-found-error'
 import Order, { IOrder } from '../models/order'
 import Product, { IProduct } from '../models/product'
 import User from '../models/user'
+import escapeRegExp from '../utils/escapeRegExp'
+import { sanitizeStrict } from '../utils/sanitize'
+import { createNumberRangeFilter, createDateRangeFilter, sanitizeQuery, sanitizeValue } from '../utils/nosql-guard'
 
 // eslint-disable-next-line max-len
 // GET /orders?page=2&limit=5&sort=totalAmount&order=desc&orderDateFrom=2024-07-01&orderDateTo=2024-08-01&status=delivering&totalAmountFrom=100&totalAmountTo=1000&search=%2B1
@@ -15,6 +18,9 @@ export const getOrders = async (
     next: NextFunction
 ) => {
     try {
+        // Санитизируем query параметры для защиты от NoSQL инъекций
+        const sanitizedQuery = sanitizeQuery(req.query)
+        
         const {
             page = 1,
             limit = 10,
@@ -26,45 +32,40 @@ export const getOrders = async (
             orderDateFrom,
             orderDateTo,
             search,
-        } = req.query
+        } = sanitizedQuery
+
+        // Валидация пагинации для защиты от чрезмерно больших запросов
+        const limitNum = Number(limit)
+        if (Number.isNaN(limitNum) || limitNum < 1) {
+            return next(new BadRequestError('Лимит должен быть положительным числом'))
+        }
+        
+        // Нормализуем лимит до максимального значения 10
+        const normalizedLimit = Math.min(limitNum, 10)
+        
+        const pageNum = Number(page)
+        if (Number.isNaN(pageNum) || pageNum < 1) {
+            return next(new BadRequestError('Номер страницы должен быть положительным числом'))
+        }
 
         const filters: FilterQuery<Partial<IOrder>> = {}
 
-        if (status) {
-            if (typeof status === 'object') {
-                Object.assign(filters, status)
-            }
-            if (typeof status === 'string') {
-                filters.status = status
-            }
+        // Безопасная обработка статуса (предотвращаем передачу объектов)
+        const safeStatus = sanitizeValue(status)
+        if (safeStatus && typeof safeStatus === 'string') {
+            filters.status = safeStatus
         }
 
-        if (totalAmountFrom) {
-            filters.totalAmount = {
-                ...filters.totalAmount,
-                $gte: Number(totalAmountFrom),
-            }
+        // Безопасная обработка диапазона суммы заказа
+        const totalAmountFilter = createNumberRangeFilter(totalAmountFrom, totalAmountTo)
+        if (totalAmountFilter) {
+            filters.totalAmount = totalAmountFilter
         }
 
-        if (totalAmountTo) {
-            filters.totalAmount = {
-                ...filters.totalAmount,
-                $lte: Number(totalAmountTo),
-            }
-        }
-
-        if (orderDateFrom) {
-            filters.createdAt = {
-                ...filters.createdAt,
-                $gte: new Date(orderDateFrom as string),
-            }
-        }
-
-        if (orderDateTo) {
-            filters.createdAt = {
-                ...filters.createdAt,
-                $lte: new Date(orderDateTo as string),
-            }
+        // Безопасная обработка диапазона дат заказа
+        const orderDateFilter = createDateRangeFilter(orderDateFrom, orderDateTo)
+        if (orderDateFilter) {
+            filters.createdAt = orderDateFilter
         }
 
         const aggregatePipeline: any[] = [
@@ -90,8 +91,11 @@ export const getOrders = async (
         ]
 
         if (search) {
-            const searchRegex = new RegExp(search as string, 'i')
-            const searchNumber = Number(search)
+            // Санитизируем и экранируем поисковый запрос для безопасности
+            const sanitizedSearch = sanitizeStrict(search as string)
+            const escapedSearch = escapeRegExp(sanitizedSearch)
+            const searchRegex = new RegExp(escapedSearch, 'i')
+            const searchNumber = Number(sanitizedSearch)
 
             const searchConditions: any[] = [{ 'products.title': searchRegex }]
 
@@ -116,8 +120,8 @@ export const getOrders = async (
 
         aggregatePipeline.push(
             { $sort: sort },
-            { $skip: (Number(page) - 1) * Number(limit) },
-            { $limit: Number(limit) },
+            { $skip: (Number(pageNum) - 1) * normalizedLimit },
+            { $limit: normalizedLimit },
             {
                 $group: {
                     _id: '$_id',
@@ -133,15 +137,15 @@ export const getOrders = async (
 
         const orders = await Order.aggregate(aggregatePipeline)
         const totalOrders = await Order.countDocuments(filters)
-        const totalPages = Math.ceil(totalOrders / Number(limit))
+        const totalPages = Math.ceil(totalOrders / normalizedLimit)
 
         res.status(200).json({
             orders,
             pagination: {
                 totalOrders,
                 totalPages,
-                currentPage: Number(page),
-                pageSize: Number(limit),
+                currentPage: Number(pageNum),
+                pageSize: normalizedLimit,
             },
         })
     } catch (error) {
@@ -184,17 +188,19 @@ export const getOrdersCurrentUser = async (
         let orders = user.orders as unknown as IOrder[]
 
         if (search) {
-            // если не экранировать то получаем Invalid regular expression: /+1/i: Nothing to repeat
-            const searchRegex = new RegExp(search as string, 'i')
-            const searchNumber = Number(search)
+            // Санитизируем и экранируем поисковый запрос для безопасности
+            const sanitizedSearch = sanitizeStrict(search as string)
+            const escapedSearch = escapeRegExp(sanitizedSearch)
+            const searchRegex = new RegExp(escapedSearch, 'i')
+            const searchNumber = Number(sanitizedSearch)
             const products = await Product.find({ title: searchRegex })
             const productIds = products.map((product) => product._id)
 
             orders = orders.filter((order) => {
                 // eslint-disable-next-line max-len
-                const matchesProductTitle = order.products.some((product) =>
-                    productIds.some((id) => id.equals(product._id))
-                )
+                            const matchesProductTitle = order.products.some((product) =>
+                productIds.some((id: any) => id.equals(product._id))
+            )
                 // eslint-disable-next-line max-len
                 const matchesOrderNumber =
                     !Number.isNaN(searchNumber) &&
@@ -294,8 +300,14 @@ export const createOrder = async (
         const { address, payment, phone, total, email, items, comment } =
             req.body
 
+        // Санитизируем пользовательские данные
+        const sanitizedAddress = sanitizeStrict(address)
+        const sanitizedEmail = sanitizeStrict(email)
+        const sanitizedPhone = sanitizeStrict(phone)
+        const sanitizedComment = sanitizeStrict(comment || '')
+
         items.forEach((id: Types.ObjectId) => {
-            const product = products.find((p) => p._id.equals(id))
+            const product = products.find((p: any) => p._id.equals(id))
             if (!product) {
                 throw new BadRequestError(`Товар с id ${id} не найден`)
             }
@@ -313,11 +325,11 @@ export const createOrder = async (
             totalAmount: total,
             products: items,
             payment,
-            phone,
-            email,
-            comment,
+            phone: sanitizedPhone,
+            email: sanitizedEmail,
+            comment: sanitizedComment,
             customer: userId,
-            deliveryAddress: address,
+            deliveryAddress: sanitizedAddress,
         })
         const populateOrder = await newOrder.populate(['customer', 'products'])
         await populateOrder.save()
